@@ -3,128 +3,205 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>WiFi-Sense — RF Human Sensing</title>
-<style>
-  :root {
-    --bg: #06080d;
-    --panel: rgba(10, 16, 26, 0.82);
-    --line: rgba(80, 200, 255, 0.18);
-    --cyan: #46d8ff;
-    --green: #3dffa6;
-    --amber: #ffc34d;
-    --red: #ff5d7a;
-    --dim: #6f8aa0;
-    --fg: #d9eefc;
-  }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--fg);
-    font: 13px/1.45 "SF Mono", ui-monospace, Menlo, monospace; }
-  #scene { position: fixed; inset: 0; }
-
-  .panel { position: fixed; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(10px); z-index: 5; }
-
-  #hud-state { top: 16px; left: 16px; width: 290px; }
-  #hud-state h1 { font-size: 13px; letter-spacing: 2.5px; color: var(--cyan); margin-bottom: 8px; }
-  #hud-state h1 span { color: var(--dim); font-weight: normal; letter-spacing: 1px; }
-  #state-badge { display: inline-block; font-size: 19px; font-weight: 700; letter-spacing: 3px;
-    padding: 6px 14px; border-radius: 6px; border: 1px solid; margin: 4px 0 10px; transition: color .3s, border-color .3s; }
-  .st-calibrating { color: var(--dim); border-color: var(--dim); }
-  .st-idle { color: var(--cyan); border-color: var(--cyan); }
-  .st-motion { color: var(--amber); border-color: var(--amber); }
-  .st-walking { color: var(--green); border-color: var(--green); }
-  .kv { display: flex; justify-content: space-between; padding: 2.5px 0; border-bottom: 1px dotted rgba(255,255,255,.06); }
-  .kv .k { color: var(--dim); }
-  .kv .v { font-weight: 600; }
-  #conf-bar { height: 5px; background: rgba(255,255,255,.08); border-radius: 3px; margin-top: 10px; overflow: hidden; }
-  #conf-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--green)); border-radius: 3px; }
-
-  #hud-charts { bottom: 16px; left: 16px; width: 430px; }
-  #hud-charts .chart-label { color: var(--dim); font-size: 10.5px; letter-spacing: 1.5px; margin: 6px 0 3px; }
-  #hud-charts .chart-label b { color: var(--fg); }
-  canvas.chart { width: 100%; display: block; border: 1px solid rgba(255,255,255,.06); border-radius: 4px; background: rgba(0,0,0,.35); }
-
-  #hud-legend { top: 16px; right: 16px; width: 270px; font-size: 11.5px; }
-  #hud-legend h2 { font-size: 11px; letter-spacing: 2px; color: var(--dim); margin-bottom: 6px; }
-  #hud-legend .row { display: flex; gap: 8px; padding: 3px 0; align-items: baseline; }
-  #hud-legend .tag { flex: none; font-size: 9.5px; font-weight: 700; letter-spacing: 1px; padding: 1px 6px; border-radius: 3px; }
-  .tag.measured { background: rgba(61,255,166,.14); color: var(--green); }
-  .tag.derived { background: rgba(255,195,77,.14); color: var(--amber); }
-  .tag.inferred { background: rgba(255,93,122,.14); color: var(--red); }
-  #hud-legend .note { color: var(--dim); margin-top: 8px; line-height: 1.5; }
-  #hud-legend .note b { color: var(--fg); }
-
-  #link-meta { bottom: 16px; right: 16px; font-size: 11px; color: var(--dim); text-align: right; }
-  #link-meta b { color: var(--cyan); }
-  #conn-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); margin-right: 5px; }
-  #conn-dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
-
-  #btn-row { display: flex; gap: 8px; margin-top: 10px; }
-  #btn-row button { flex: 1; background: rgba(70,216,255,.08); color: var(--cyan);
-    border: 1px solid var(--line); border-radius: 6px; padding: 6px 4px;
-    font: 700 10.5px "SF Mono", ui-monospace, monospace; letter-spacing: 1px; cursor: pointer; }
-  #btn-row button:hover { background: rgba(70,216,255,.18); }
-  #btn-row button.on { color: var(--green); border-color: rgba(61,255,166,.4); background: rgba(61,255,166,.1); }
-
-  #cam-preview { position: fixed; right: 16px; bottom: 64px; width: 200px; border-radius: 8px;
-    border: 1px solid var(--line); transform: scaleX(-1); display: none; z-index: 6; }
-
-  #toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
-    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-    padding: 8px 18px; font-size: 12px; color: var(--amber); opacity: 0; z-index: 9; pointer-events: none; }
-</style>
+<meta name="color-scheme" content="dark" />
+<title>WiFi-Sense · RF + vision body sensing</title>
+<link rel="stylesheet" href="css/app.css" />
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-    "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
+    "three": "/vendor/three/build/three.module.js",
+    "three/addons/": "/vendor/three/examples/jsm/"
   }
 }
 </script>
 </head>
 <body>
-<div id="scene"></div>
+<div id="scene" aria-hidden="true"></div>
+<div id="labels" aria-hidden="true"></div>
 
-<div class="panel" id="hud-state">
-  <h1>WIFI-SENSE <span>// RF HUMAN SENSING</span></h1>
-  <div id="state-badge" class="st-calibrating">CALIBRATING</div>
-  <div class="kv"><span class="k">MOTION SCORE</span><span class="v" id="v-motion">—</span></div>
-  <div class="kv"><span class="k">GAIT CADENCE</span><span class="v" id="v-cadence">—</span></div>
-  <div class="kv"><span class="k">GAIT PROMINENCE</span><span class="v" id="v-prom">—</span></div>
-  <div class="kv"><span class="k">RSSI / NOISE</span><span class="v" id="v-rssi">—</span></div>
-  <div class="kv"><span class="k">RTT JITTER</span><span class="v" id="v-rtt">—</span></div>
-  <div class="kv"><span class="k">SENSOR MODE</span><span class="v" id="v-mode">RSSI</span></div>
-  <div class="kv"><span class="k">CSI NODES</span><span class="v" id="v-nodes">none</span></div>
-  <div class="kv"><span class="k">PEOPLE (CAM)</span><span class="v" id="v-people">cam off</span></div>
-  <div id="conf-bar"><div id="conf-fill"></div></div>
-  <div class="kv" style="border:none"><span class="k">CONFIDENCE</span><span class="v" id="v-conf">—</span></div>
-  <div id="btn-row">
-    <button id="btn-cam">POSE CAM: OFF</button>
-    <button id="btn-cov">RF COVERAGE: ON</button>
-    <button id="btn-sound">SOUND: OFF</button>
+<!-- Top bar: identity, RF state, source status -->
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="16" r="3.2" fill="currentColor" />
+      <path d="M9.5 9.5a9.2 9.2 0 0 0 0 13M22.5 9.5a9.2 9.2 0 0 1 0 13" />
+      <path d="M5 5a15.5 15.5 0 0 0 0 22M27 5a15.5 15.5 0 0 1 0 22" opacity=".5" />
+    </svg>
+    <div>
+      <div class="brand-name">WiFi-Sense</div>
+      <div class="brand-sub">RF presence · vision body tracking</div>
+    </div>
   </div>
-</div>
 
-<div class="panel" id="hud-charts">
-  <div class="chart-label"><b>RSSI</b> dBm — live channel (measured)</div>
-  <canvas id="chart-rssi" class="chart" height="64"></canvas>
-  <div class="chart-label"><b>FLUCTUATION SPECTRUM</b> 0–5 Hz — gait band 0.6–2.8 Hz highlighted (derived)</div>
-  <canvas id="chart-spec" class="chart" height="64"></canvas>
-</div>
+  <div class="rf-state" role="status" aria-live="polite">
+    <span class="eyebrow">Room</span>
+    <span id="state-pill" class="pill st-calibrating">Calibrating</span>
+    <div class="meter" title="Detection confidence"><div id="conf-fill"></div></div>
+    <span id="v-conf" class="num dim">-</span>
+  </div>
 
-<div class="panel" id="hud-legend">
-  <h2>WHAT IS REAL VS RECONSTRUCTED</h2>
-  <div class="row"><span class="tag measured">MEASURED</span><span>RSSI, noise floor, PHY rate, RTT jitter — live from this Mac's radio</span></div>
-  <div class="row"><span class="tag derived">DERIVED</span><span>presence, motion bursts, walking + step cadence — DSP on the measured signal</span></div>
-  <div class="row"><span class="tag inferred" id="tag-pose">INFERRED</span><span id="tag-pose-desc">body position & pose — a reconstruction consistent with the detected state, not a measurement</span></div>
-  <div class="note">Single-link RSSI cannot localize or image a body. <b>Skeleton-grade pose needs CSI</b> — stream ESP32 CSI frames to UDP :5566 and this app switches to CSI mode automatically. Edit <b>web/house.json</b> to match your real floor plan.</div>
-</div>
+  <div class="status-chips">
+    <span class="chip" id="chip-wifi" title="WiFi sensing source"><i class="dot"></i><span>WiFi</span></span>
+    <span class="chip" id="chip-body" title="Body tracking source"><i class="dot"></i><span>Body: off</span></span>
+    <button class="icon-btn" id="btn-info" title="What is measured, derived or inferred (I)" aria-label="About the data">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v6M12 7.5v.01" /></svg>
+    </button>
+  </div>
+</header>
 
-<video id="cam-preview" muted playsinline></video>
-<div class="panel" id="link-meta"><span id="conn-dot"></span><span id="v-link">connecting…</span></div>
-<div id="toast"></div>
+<!-- Left column: RF channel -->
+<aside class="col col-left">
+  <section class="panel" id="rf-panel">
+    <header class="panel-head">
+      <h2>RF presence</h2>
+      <span class="tag derived" id="rf-tag">Derived</span>
+    </header>
+    <dl class="metrics">
+      <div><dt>Motion score</dt><dd id="v-motion" class="num">-</dd></div>
+      <div><dt>Gait cadence</dt><dd id="v-cadence" class="num">-</dd></div>
+      <div><dt>Gait prominence</dt><dd id="v-prom" class="num">-</dd></div>
+      <div><dt>RSSI / noise</dt><dd id="v-rssi" class="num">-</dd></div>
+      <div><dt>RTT jitter</dt><dd id="v-rtt" class="num">-</dd></div>
+      <div><dt>Sensor mode</dt><dd id="v-mode">-</dd></div>
+      <div><dt>CSI nodes</dt><dd id="v-nodes">none</dd></div>
+    </dl>
+  </section>
 
-<script type="module" src="js/main.js"></script>
+  <section class="panel" id="signal-panel">
+    <header class="panel-head">
+      <h2>Signal</h2>
+      <span class="tag measured" id="sig-tag">Measured</span>
+    </header>
+    <div class="chart-label"><b>RSSI</b><span>dBm, last 20 s</span></div>
+    <canvas id="chart-rssi" class="chart" height="64"></canvas>
+    <div class="chart-label"><b>Fluctuation spectrum</b><span>0-5 Hz · gait band shaded</span></div>
+    <canvas id="chart-spec" class="chart" height="64"></canvas>
+  </section>
+</aside>
+
+<!-- Right column: body-part motion -->
+<aside class="col col-right">
+  <section class="panel" id="body-panel">
+    <header class="panel-head">
+      <h2>Body motion</h2>
+      <div class="person-tabs" id="person-tabs" role="tablist"></div>
+      <span class="tag" id="body-tag">No source</span>
+    </header>
+
+    <div id="body-empty" class="empty">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="10" r="5" /><path d="M24 16v14M14 22l10-4 10 4M18 44l6-14 6 14" /></svg>
+      <p>Track individual body parts: joint angles, speed and direction for the head, torso, arms, hands and legs.</p>
+      <div class="empty-actions">
+        <button class="btn primary" data-action="camera">Start camera</button>
+        <button class="btn" data-action="demo">Run demo</button>
+      </div>
+      <p class="fine">The camera runs locally in this browser. No video is uploaded or stored.</p>
+    </div>
+
+    <div id="body-live" hidden>
+      <div class="headline" aria-live="polite">
+        <div id="hl-part" class="hl-part">Holding still</div>
+        <div class="hl-row">
+          <span id="hl-verb" class="hl-verb"></span>
+          <span id="hl-stats" class="hl-stats num"></span>
+        </div>
+      </div>
+      <div class="body-grid">
+        <svg id="bodymap" class="bodymap" viewBox="0 0 120 226" role="img" aria-label="Body map: parts light up as they move"></svg>
+        <div id="joint-table" class="joint-table" role="table" aria-label="Joint angles and speeds"></div>
+      </div>
+      <div id="gesture-chips" class="chips" aria-live="polite"></div>
+      <div id="hands" class="hands" hidden></div>
+    </div>
+  </section>
+
+  <section class="panel" id="log-panel">
+    <header class="panel-head">
+      <h2>Activity log</h2>
+      <button class="text-btn" id="btn-clear-log">Clear</button>
+    </header>
+    <ol id="log" class="log" aria-live="polite"></ol>
+  </section>
+</aside>
+
+<!-- Camera preview with landmark overlay -->
+<figure class="preview" id="preview" hidden>
+  <video id="cam-video" muted playsinline></video>
+  <canvas id="cam-overlay"></canvas>
+  <figcaption id="preview-cap">Camera</figcaption>
+</figure>
+
+<!-- Tool dock -->
+<nav class="dock" aria-label="Controls">
+  <div class="dock-group">
+    <button class="tool" data-action="camera" aria-pressed="false" title="Camera body tracking (C)">
+      <svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H7l1.5-2h7L17 6h1.5A2.5 2.5 0 0 1 21 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" /><circle cx="12" cy="12.5" r="3.5" /></svg>
+      <span>Camera</span>
+    </button>
+    <button class="tool" data-action="hands" aria-pressed="false" title="Finger tracking (H)">
+      <svg viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V11m0-4.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5A6.5 6.5 0 0 1 4 15.5V12a1.5 1.5 0 0 1 3 0v2" /></svg>
+      <span>Hands</span>
+    </button>
+    <button class="tool" data-action="demo" aria-pressed="false" title="Simulated demo, no camera needed (D)">
+      <svg viewBox="0 0 24 24"><path d="M7 5.5v13l11-6.5z" /></svg>
+      <span>Demo</span>
+    </button>
+  </div>
+  <div class="dock-sep"></div>
+  <div class="dock-group">
+    <button class="tool" data-action="view" aria-pressed="false" title="Follow the body up close (V)">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="2.5" /><path d="M12 9v6m-4-4 4-1.5 4 1.5M9.5 21l2.5-6 2.5 6" /><path d="M3 8V5a2 2 0 0 1 2-2h3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3" opacity=".6" /></svg>
+      <span>Body view</span>
+    </button>
+    <button class="tool" data-action="skeleton" aria-pressed="false" title="Show measured landmarks (S)">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="1.6" /><circle cx="7" cy="9" r="1.4" /><circle cx="17" cy="9" r="1.4" /><circle cx="9" cy="20" r="1.4" /><circle cx="15" cy="20" r="1.4" /><path d="M12 6v8l-3 6m3-6 3 6M7 9l5-1 5 1" /></svg>
+      <span>Landmarks</span>
+    </button>
+    <button class="tool" data-action="trails" aria-pressed="true" title="Motion trails (T)">
+      <svg viewBox="0 0 24 24"><path d="M3 17c3-1 4-6 7-6s3 4 6 4 3-6 5-8" /><circle cx="21" cy="7" r="1.6" /></svg>
+      <span>Trails</span>
+    </button>
+    <button class="tool" data-action="angles" aria-pressed="true" title="Joint angle labels in body view (A)">
+      <svg viewBox="0 0 24 24"><path d="M4 19h16M4 19 15 5" /><path d="M10 19a6 6 0 0 0-1.8-4.3" /></svg>
+      <span>Angles</span>
+    </button>
+    <button class="tool" data-action="coverage" aria-pressed="true" title="RF coverage map (R)">
+      <svg viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.8 16a5 5 0 0 1 6.4 0" /><circle cx="12" cy="19.5" r="1.3" /></svg>
+      <span>Coverage</span>
+    </button>
+  </div>
+  <div class="dock-sep"></div>
+  <div class="dock-group">
+    <button class="tool" data-action="sound" aria-pressed="false" title="Motion alert sound (M)">
+      <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></svg>
+      <span>Sound</span>
+    </button>
+  </div>
+</nav>
+
+<!-- What is real vs reconstructed -->
+<dialog id="info" class="sheet">
+  <header class="panel-head">
+    <h2>What is real vs reconstructed</h2>
+    <button class="icon-btn" data-close aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    </button>
+  </header>
+  <table class="provenance">
+    <tbody>
+      <tr><td><span class="tag measured">Measured</span></td><td>RSSI, noise floor, PHY rate, RTT jitter</td><td>Live from this computer's WiFi radio</td></tr>
+      <tr><td><span class="tag derived">Derived</span></td><td>Presence, motion bursts, walking and step cadence</td><td>Signal processing on the measured radio signal</td></tr>
+      <tr><td><span class="tag inferred">Inferred</span></td><td>Where the RF figure stands and how it moves</td><td>A reconstruction consistent with the detected state. One WiFi link cannot locate or image a body.</td></tr>
+      <tr><td><span class="tag measured">Measured</span></td><td>Joint angles, joint speeds, gestures, finger shapes</td><td>Camera landmarks from MediaPipe, computed locally in this browser</td></tr>
+      <tr><td><span class="tag simulated">Simulated</span></td><td>Anything shown while Demo or simulate mode is on</td><td>Scripted data that exercises the same pipeline</td></tr>
+    </tbody>
+  </table>
+  <p class="fine">Body-part motion needs the camera: a single WiFi link cannot resolve limbs. Pairing camera landmarks with ESP32 CSI frames is how a model can later learn pose from radio alone. Edit <code>web/house.json</code> to match your floor plan. Use only where everyone present has agreed to be sensed.</p>
+  <p class="fine">Keys: C camera · H hands · D demo · V body view · S landmarks · T trails · A angles · R coverage · M sound · I this panel</p>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

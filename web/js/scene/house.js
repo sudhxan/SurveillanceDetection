@@ -1,5 +1,6 @@
-// house.js — builds the apartment from house.json: walls (with door gaps),
-// floor grid, furniture, room labels, router/laptop nodes, Fresnel ellipsoid.
+// house.js: builds the apartment from house.json: walls (with door gaps),
+// floor grid, furniture, room labels, router/laptop nodes, Fresnel ellipsoid,
+// and the RF coverage map.
 import * as THREE from 'three';
 
 const WALL_MAT = new THREE.MeshStandardMaterial({
@@ -7,8 +8,22 @@ const WALL_MAT = new THREE.MeshStandardMaterial({
   transparent: true, opacity: 0.92,
 });
 const WALL_EDGE = new THREE.LineBasicMaterial({ color: 0x46d8ff, transparent: true, opacity: 0.35 });
-const FURN_MAT = new THREE.MeshStandardMaterial({ color: 0x1d2c3a, roughness: 0.85 });
+const FURN_MAT = new THREE.MeshStandardMaterial({ color: 0x1d2c3a, roughness: 0.85, transparent: true, opacity: 1 });
 const FURN_EDGE = new THREE.LineBasicMaterial({ color: 0x3a6a8a, transparent: true, opacity: 0.5 });
+
+const BASE_OPACITY = new Map([[WALL_MAT, 0.92], [WALL_EDGE, 0.35], [FURN_MAT, 1], [FURN_EDGE, 0.5]]);
+
+/**
+ * Fade walls and furniture (0 = normal, 1 = ghosted) so a close-up camera
+ * can see the body through them.
+ */
+export function setHouseFade(amount) {
+  for (const [mat, base] of BASE_OPACITY) {
+    const edge = mat.isLineBasicMaterial;
+    mat.opacity = base * (1 - (edge ? 0.94 : 0.82) * amount);
+    mat.depthWrite = amount < 0.5;
+  }
+}
 
 function box(w, h, d, mat, edgeMat) {
   const g = new THREE.Group();
@@ -154,7 +169,7 @@ export function buildHouse(cfg) {
     color: 0x46d8ff, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0.5 })));
   g.children[g.children.length - 1].computeLineDistances();
 
-  // Fresnel sensing ellipsoid between TX and RX — its glow is driven by motionScore
+  // Fresnel sensing ellipsoid between TX and RX; its glow is driven by motionScore
   const a = new THREE.Vector3(...cfg.router.at);
   const b = new THREE.Vector3(...cfg.laptop.at);
   const dist = a.distanceTo(b);
@@ -169,13 +184,15 @@ export function buildHouse(cfg) {
   fresnel.rotateY(Math.PI / 2);
   g.add(fresnel);
 
-  return { group: g, fresnel, fresnelMat, router, laptop, mid: fresnel.position.clone() };
+  const labels = [];
+  g.traverse((o) => { if (o.isSprite) labels.push(o); });
+  return { group: g, fresnel, fresnelMat, router, laptop, labels, mid: fresnel.position.clone() };
 }
 
 // RF sensing-sensitivity field on the floor. Bistatic geometry: a scatterer at
 // p perturbs the link proportionally to 1/(d_tx * d_rx) (radar-equation
 // falloff), with extra weight near the direct path (Fresnel-zone crossings),
-// attenuated per wall crossed. Honest physics, not measurement — it shows
+// attenuated per wall crossed. Honest physics, not measurement: it shows
 // where THIS link can plausibly sense and where it is blind.
 export function buildCoverage(cfg) {
   const W = cfg.width, D = cfg.depth;
@@ -192,7 +209,7 @@ export function buildCoverage(cfg) {
   const wallsCrossed = (x, z) => {
     let n = 0;
     for (const seg of walls) {
-      // segment-segment intersection: (tx->p) and (rx->p) vs wall — count worst path
+      // segment-segment intersection: (tx->p) and (rx->p) vs wall; count worst path
       for (const end of [tx, rx]) {
         if (segIntersect(end.x, end.z, x, z, seg.a[0], seg.a[1], seg.b[0], seg.b[1])) { n++; break; }
       }
